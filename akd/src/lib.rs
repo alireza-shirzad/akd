@@ -555,6 +555,8 @@ pub mod log {
 
 #[cfg(feature = "public_auditing")]
 pub mod local_auditing;
+#[cfg(feature = "vkd")]
+pub mod vkd;
 
 pub use akd_core::{
     configuration, configuration::*, ecvrf, hash, hash::Digest, proto, types::*, verify,
