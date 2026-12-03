@@ -63,3 +63,48 @@ async fn akd_through_the_traits() {
         .unwrap();
     }
 }
+
+/// Every publish is an epoch, even with nothing to insert: lookups,
+/// history and audits verify across the empty epochs.
+#[tokio::test]
+async fn empty_publishes_advance_the_epoch() {
+    let dir = AkdVkd::<WhatsAppV1Configuration, _, _>::in_memory()
+        .await
+        .unwrap();
+    let pp = dir.public_params();
+    let label = |i: u32| format!("user-{i}").into_bytes();
+    let mut commitments = vec![dir.commitment().await.unwrap()];
+    let batches: Vec<Vec<(Vec<u8>, Vec<u8>)>> = vec![
+        vec![],
+        (0..4).map(|i| (label(i), b"v0".to_vec())).collect(),
+        vec![],
+        // Re-publishing a value the directory already holds.
+        vec![(label(0), b"v0".to_vec())],
+        vec![(label(1), b"v1".to_vec())],
+        vec![],
+    ];
+    for (i, b) in batches.into_iter().enumerate() {
+        let c = dir.publish(b).await.unwrap();
+        assert_eq!(AkdScheme::commitment_epoch(&c), i as u64 + 1);
+        commitments.push(c);
+    }
+    let now = commitments.last().unwrap();
+    let p = dir.lookup(&label(1)).await.unwrap();
+    assert_eq!(
+        AkdScheme::verify_lookup(&pp, now, &label(1), &p).unwrap(),
+        b"v1"
+    );
+    let params = HistoryParams::Complete.into();
+    let h = dir.history(&label(1), &params).await.unwrap();
+    let cs: Vec<_> = AkdScheme::history_epochs(&h, now.epoch)
+        .iter()
+        .map(|&e| commitments[e as usize].clone())
+        .collect();
+    AkdScheme::verify_history(&pp, &cs, &label(1), &params, &h).unwrap();
+    for e in 0..commitments.len() - 1 {
+        let proof = dir.audit(e as u64).await.unwrap();
+        AkdScheme::verify_audit(&pp, &mut (), &commitments[e], &commitments[e + 1], &proof)
+            .await
+            .unwrap_or_else(|err| panic!("audit {e} -> {}: {err}", e + 1));
+    }
+}

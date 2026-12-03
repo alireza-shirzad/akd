@@ -102,6 +102,25 @@ where
     /// condition is explicitly checked, and an error will be returned if this is the case.
     #[cfg_attr(feature = "tracing_instrument", tracing::instrument(skip_all, fields(num_updates = updates.len())))]
     pub async fn publish(&self, updates: Vec<(AkdLabel, AkdValue)>) -> Result<EpochHash, AkdError> {
+        self.publish_inner(updates, false).await
+    }
+
+    /// Like [`Directory::publish`], but always advances to the next epoch,
+    /// even when there is nothing to insert (an empty batch, or only
+    /// values the directory already holds). The new epoch has the same
+    /// tree, so its root hash is unchanged.
+    pub async fn publish_advancing(
+        &self,
+        updates: Vec<(AkdLabel, AkdValue)>,
+    ) -> Result<EpochHash, AkdError> {
+        self.publish_inner(updates, true).await
+    }
+
+    async fn publish_inner(
+        &self,
+        updates: Vec<(AkdLabel, AkdValue)>,
+        always_advance: bool,
+    ) -> Result<EpochHash, AkdError> {
         // The guard will be dropped at the end of the publish operation
         let _guard = self.cache_lock.read().await;
 
@@ -206,7 +225,7 @@ where
             }
         }
 
-        if update_set.is_empty() {
+        if update_set.is_empty() && !always_advance {
             info!("After filtering for duplicated user information, there is no publish which is necessary (0 updates)");
             // The AZKS has not been updated/mutated at this point, so we can just return the root hash from before
             let root_hash = current_azks.get_root_hash::<TC, _>(&self.storage).await?;

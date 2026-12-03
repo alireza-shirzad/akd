@@ -1092,7 +1092,22 @@ impl Azks {
 
         if node.get_latest_epoch() <= start_epoch {
             if node.node_type == TreeNodeType::Root {
-                // this is the case where the root is unchanged since the last epoch
+                // The root is unchanged since `start_epoch`: an epoch with
+                // nothing inserted. Its children are the unchanged subtrees,
+                // from which the verifier rebuilds the same root at both
+                // epochs. (Without them the proof would describe an empty
+                // tree.)
+                for child in [node.left_child, node.right_child].into_iter().flatten() {
+                    let child =
+                        TreeNode::get_from_storage(storage, &NodeKey(child), latest_epoch).await?;
+                    unchanged.push(AzksElement {
+                        label: child.label,
+                        value: node_to_azks_value::<TC>(
+                            &Some(child),
+                            NodeHashingMode::WithLeafEpoch,
+                        ),
+                    });
+                }
                 return Ok((unchanged, leaves));
             }
             unchanged.push(AzksElement {
