@@ -578,7 +578,10 @@ async fn test_lookup_verify_invalid_version_number<TC: Configuration>() -> Resul
     let akd_result = crate::client::lookup_verify::<TC>(
         vrf_pk.as_bytes(),
         root_hash.hash(),
-        root_hash.epoch() - 1, // To fake a lower epoch and trigger the error condition
+        // Fake an epoch before the label's insertion (epoch 1) to trigger the
+        // error condition. (Every publish advances the epoch, so the current
+        // epoch minus one would be after it.)
+        0,
         target_label.clone(),
         lookup_proof,
     );

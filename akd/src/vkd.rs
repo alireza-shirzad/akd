@@ -298,7 +298,7 @@ impl<TC: Configuration, S: Database + 'static, V: VRFKeyStorage + 'static> VkdSe
             .map(|(l, v)| (AkdLabel(l), AkdValue(v)))
             .collect();
         // Every publish is an epoch, even an empty one (vkd requires it).
-        let h = self.dir.publish_advancing(updates).await.map_err(dir_err)?;
+        let h = self.dir.publish(updates).await.map_err(dir_err)?;
         Ok(AkdCommitment {
             epoch: h.epoch(),
             root: h.hash(),
